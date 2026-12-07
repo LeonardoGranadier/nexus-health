@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: agendamento-postgres
+    environment:
+      POSTGRES_DB: agendamento
+      # credenciais vêm do arquivo .env (fora do git); veja .env.exemplo
+      POSTGRES_USER: ${DB_USERNAME:-agendamento}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no arquivo .env}
+    ports:
+      # só na própria máquina: o banco não fica exposto na rede
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d agendamento"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    container_name: agendamento-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/agendamento
+      DB_USERNAME: ${DB_USERNAME:-agendamento}
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no arquivo .env}
+      APP_TIMEZONE: America/Sao_Paulo
+      # segredos vêm do arquivo .env (fora do git); veja .env.exemplo
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?defina APP_JWT_SECRET no arquivo .env}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      APP_ADMIN_SENHA: ${APP_ADMIN_SENHA:-}
+      APP_SESSAO_DURACAO_MAXIMA: ${APP_SESSAO_DURACAO_MAXIMA:-30d}
+      APP_LOGIN_MAX_FALHAS_EMAIL: ${APP_LOGIN_MAX_FALHAS_EMAIL:-5}
+      APP_LOGIN_MAX_FALHAS_IP: ${APP_LOGIN_MAX_FALHAS_IP:-50}
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

@@ -1,0 +1,77 @@
+spring:
+  application:
+    name: agendamento-consultas
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agendamento}
+    # Obrigatórias, sem valor padrão: a aplicação não sobe sem elas nem com a senha de exemplo.
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+    hikari:
+      # Espera máxima por uma conexão livre: com o pool ocupado a requisição falha rápido (503)
+      # em vez de enfileirar até travar o servidor.
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:5000}
+      # O driver não deve incluir valores de linhas com conteúdo clínico nos erros de banco.
+      data-source-properties:
+        logServerErrorDetail: "false"
+      # Limites da sessão no PostgreSQL: espera por lock (SELECT ... FOR UPDATE) e duração de cada comando.
+      # Uma transação travada não segura a conexão indefinidamente.
+      connection-init-sql: >-
+        select set_config('lock_timeout', '${DB_LOCK_TIMEOUT:3s}', false),
+               set_config('statement_timeout', '${DB_STATEMENT_TIMEOUT:10s}', false)
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          # Normaliza para UTC os instantes (TIMESTAMPTZ). Horas locais (TIME) não podem passar por essa conversão:
+          # as entidades mapeiam LocalTime com LocalTimeJdbcType (ver HorarioAtendimento).
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+
+app:
+  notificacoes:
+    scheduler-habilitado: ${APP_NOTIFICACOES_SCHEDULER_HABILITADO:true}
+    intervalo-ms: ${APP_NOTIFICACOES_INTERVALO_MS:1000}
+  # Fuso usado para exibir datas nas respostas (o banco guarda tudo em UTC)
+  timezone: ${APP_TIMEZONE:America/Sao_Paulo}
+  seguranca:
+    jwt:
+      # Obrigatório, sem valor padrão: pelo menos 32 bytes aleatórios (ex.: openssl rand -base64 48).
+      segredo: ${APP_JWT_SECRET:}
+      emissor: agendamento-consultas
+      validade-access-token: ${APP_JWT_ACCESS_TTL:15m}
+      validade-refresh-token: ${APP_JWT_REFRESH_TTL:7d}
+    sessao:
+      # Prazo absoluto da sessão, contado do login: renovar o refresh token não a estende além disso.
+      duracao-maxima: ${APP_SESSAO_DURACAO_MAXIMA:30d}
+    login:
+      # Falhas na janela que bloqueiam novas tentativas do mesmo e-mail / IP (0 desliga o limite).
+      max-falhas-por-email: ${APP_LOGIN_MAX_FALHAS_EMAIL:5}
+      max-falhas-por-ip: ${APP_LOGIN_MAX_FALHAS_IP:50}
+      janela: ${APP_LOGIN_JANELA:15m}
+      bloqueio: ${APP_LOGIN_BLOQUEIO:15m}
+    # Primeiro administrador, criado na subida só se ainda não houver nenhum ADMIN e as duas variáveis existirem.
+    admin-inicial:
+      email: ${APP_ADMIN_EMAIL:}
+      senha: ${APP_ADMIN_SENHA:}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
